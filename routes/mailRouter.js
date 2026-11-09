@@ -17,7 +17,7 @@ const requireKey = (req, res, next) => {
 };
 
 // Check that the API is running
-router.get('/', (req, res) => res.send('Mail API is working.'));
+router.get('/', (req, res) => res.send('Welcome to the Mail API.'));
 
 // Check the Gmail connection
 router.get('/check', async (req, res) => {
