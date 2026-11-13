@@ -1,6 +1,0 @@
-Folder PATH listing for volume New Volume
-Volume serial number is 8647-EA1B
-D:\PROJECTREAL\MAIL_API\SRC
-Invalid path - \PROJECTREAL\MAIL_API\SRC
-No subfolders exist 
-
