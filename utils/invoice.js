@@ -7,7 +7,7 @@ const { taxOf, stateCode, stateName } = require('./taxRules');
 // Shop details printed on the invoice (set the STORE_* variables)
 const STORE = {
     name: process.env.STORE_NAME || 'HomeHub',
-    address: process.env.STORE_ADDRESS || '',
+    address: (process.env.STORE_ADDRESS || '').replace(/,(?=\S)/g, ', '), // adds a space after commas
     phone: process.env.STORE_PHONE || '',
     email: process.env.STORE_EMAIL || process.env.OFFICIAL_EMAIL || process.env.GMAIL_USER || '',
     gstin: String(process.env.STORE_GSTIN || '').trim().toUpperCase()
@@ -139,7 +139,8 @@ const buildInvoice = async (inv) => {
     doc.setTitle(`${REGISTERED ? 'Tax invoice' : 'Invoice'} ${no}`);
     doc.setAuthor(STORE.name);
 
-    // Fonts: Noto Sans (has the rupee sign) or the plain built-in font
+    // Fonts: Noto Sans (has the rupee sign) or the plain built-in font.
+    // The whole font is embedded (subset: false). "subset: true" drops letters and digits from the PDF.
     let regular;
     let bold;
     let unicode = false;
@@ -147,8 +148,8 @@ const buildInvoice = async (inv) => {
         const r = tryRead(files.regular);
         const b = tryRead(files.bold);
         if (r && b) {
-            regular = await doc.embedFont(r, { subset: true });
-            bold = await doc.embedFont(b, { subset: true });
+            regular = await doc.embedFont(r, { subset: false });
+            bold = await doc.embedFont(b, { subset: false });
             unicode = true;
         }
     } catch {
@@ -219,14 +220,14 @@ const buildInvoice = async (inv) => {
     right(`Invoice no. ${no}`, W - M, H - 72, 10, regular, rgb(0.75, 0.87, 1));
     if (REGISTERED) right('Original for recipient', W - M, H - 86, 8, regular, rgb(0.75, 0.87, 1));
 
-    // ===== THREE INFO COLUMNS: seller, buyer, invoice details =====
+    // ===== THREE INFO COLUMNS: seller, buyer, invoice details (a line is [text, font, colour, size]) =====
     y = H - 130;
     const column = (x, title, lines) => {
         draw(title, x, y, 8.5, bold, BLUE);
         let yy = y - 15;
-        for (const [t, font, color] of lines.filter(([t]) => String(t || '').trim())) {
-            for (const l of wrap(t, font, 9.5, 160)) {
-                draw(l, x, yy, 9.5, font, color);
+        for (const [t, font, color, size = 9.5] of lines.filter(([t]) => String(t || '').trim())) {
+            for (const l of wrap(t, font, size, 172)) {
+                draw(l, x, yy, size, font, color);
                 yy -= 13;
             }
         }
@@ -240,7 +241,7 @@ const buildInvoice = async (inv) => {
         [REGISTERED && `GSTIN: ${STORE.gstin}`, bold, INK],
         [SELLER_CODE && `State: ${stateName(SELLER_CODE)} (${SELLER_CODE})`, regular, GREY],
         [STORE.phone && `Phone: ${STORE.phone}`, regular, GREY],
-        [STORE.email && `Email: ${STORE.email}`, regular, GREY]
+        [STORE.email && `Email: ${STORE.email}`, regular, GREY, 8.5]
     ]);
     const y2 = column(M + 180, 'BILL TO / SHIP TO', [
         [a.name || c.name, bold, INK],
@@ -248,7 +249,7 @@ const buildInvoice = async (inv) => {
         [[a.city, a.state].filter(Boolean).join(', ') + (a.pincode ? ` - ${a.pincode}` : ''), regular, GREY],
         [a.country, regular, GREY],
         [(a.phone || c.phone) && `Phone: ${a.phone || c.phone}`, regular, GREY],
-        [c.email && `Email: ${c.email}`, regular, GREY]
+        [c.email && `Email: ${c.email}`, regular, GREY, 8.5]
     ]);
     const y3 = column(M + 360, 'INVOICE DETAILS', [
         [`Invoice no.: ${no}`, regular, INK],
@@ -295,9 +296,9 @@ const buildInvoice = async (inv) => {
         y -= 24;
     };
 
-    // New page for long orders (the table heading repeats)
+    // New page when the next block does not fit (the table heading repeats)
     const ensure = (height, withHead = true) => {
-        if (y - height >= 110) return;
+        if (y - height >= 80) return; // the footer starts at 62
         page = doc.addPage([W, H]);
         y = H - M;
         draw(`${STORE.name} - Invoice ${no} (continued)`, M, y - 10, 9, regular, GREY);
@@ -362,7 +363,7 @@ const buildInvoice = async (inv) => {
     }
 
     // ===== PAYMENT (left) AND TOTALS (right) =====
-    ensure(260, false);
+    ensure(215, false); // space for the totals, the amount in words and the signature
     const top = y;
 
     let py = top;
@@ -398,6 +399,7 @@ const buildInvoice = async (inv) => {
         sumRow('Shipping', 'Free');
     }
 
+    ty -= 8; // space, so the box does not cover the last tax line
     page.drawRectangle({ x: x0 - 8, y: ty - 9, width: 238, height: 28, color: LIGHT });
     draw('GRAND TOTAL', x0, ty, 11, bold, NAVY);
     right(rs(sum.net), W - M - 8, ty, 13, bold, BLUE);
